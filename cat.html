@@ -3,54 +3,204 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Наш котёнок</title>
+<title>Наш котёнок 3D</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#2a1b3d 70%,#4a2c4f 70%);font-family:sans-serif;color:#fff;text-align:center;user-select:none}
-#info{padding:24px;font-size:18px;line-height:1.6}
-#cat{position:absolute;bottom:22%;left:50%;width:200px;margin-left:-100px;animation:walk 9s ease-in-out infinite}
-#cat svg{display:block;width:100%;animation:bob .9s ease-in-out infinite}
-.tail{transform-origin:150px 140px;animation:wag 1.2s ease-in-out infinite alternate}
-.eyes{transform-origin:80px 75px;animation:blink 4s infinite}
-.happy svg{animation:jump .5s 2}
-.h{position:absolute;font-size:28px;pointer-events:none;animation:up 1.2s forwards}
-@keyframes walk{0%,100%{transform:translateX(-70px)}50%{transform:translateX(70px)}}
-@keyframes bob{50%{transform:translateY(-6px)}}
-@keyframes wag{from{transform:rotate(-15deg)}to{transform:rotate(20deg)}}
-@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
-@keyframes jump{50%{transform:translateY(-60px)}}
-@keyframes up{to{transform:translateY(-120px);opacity:0}}
+html,body{margin:0;height:100%;overflow:hidden;background:#2a1b3d;font-family:sans-serif;color:#fff;touch-action:none}
+canvas{display:block}
+#info{position:fixed;top:20px;left:0;right:0;text-align:center;font-size:18px}
+#bar{position:fixed;left:0;right:0;bottom:24px;display:flex;justify-content:center;gap:10px}
+#bar button{border:0;border-radius:24px;padding:12px 18px;font-size:16px;background:#fff;color:#2a1b3d}
 </style>
 </head>
 <body>
-<div id="info"></div>
-<div id="cat">
-<svg viewBox="0 0 200 200">
-<path class="tail" d="M140 150 Q195 150 180 85" fill="none" stroke="#f4a259" stroke-width="18" stroke-linecap="round"/>
-<ellipse cx="95" cy="145" rx="55" ry="40" fill="#f4a259"/>
-<ellipse cx="70" cy="180" rx="17" ry="11" fill="#ffd9a8"/><ellipse cx="120" cy="180" rx="17" ry="11" fill="#ffd9a8"/>
-<path d="M40 60 L35 15 L75 40 Z M120 60 L125 15 L85 40 Z" fill="#f4a259"/>
-<circle cx="80" cy="80" r="50" fill="#f4a259"/>
-<g class="eyes" fill="#2a1b3d"><ellipse cx="62" cy="75" rx="7" ry="10"/><ellipse cx="98" cy="75" rx="7" ry="10"/></g>
-<path d="M75 92 h10 l-5 6 Z" fill="#e6285a"/>
-<path d="M80 98 q-6 10 -14 4 M80 98 q6 10 14 4" fill="none" stroke="#2a1b3d" stroke-width="3" stroke-linecap="round"/>
-<path d="M52 92 L20 86 M52 100 L22 106 M108 92 L140 86 M108 100 L138 106" stroke="#fff" stroke-width="2"/>
-</svg>
-</div>
+<div id="info">Покрути меня пальцем</div>
+<div id="bar"><button data-a="eat">🐟 Рыбка</button><button data-a="play">🧶 Клубок</button><button data-a="sleep">💤 Спать</button></div>
 <script>
 if (window.Telegram) Telegram.WebApp.expand();
-const q = new URLSearchParams(location.search), cat = document.getElementById("cat");
+const T = THREE, scene = new T.Scene();
+const cam = new T.PerspectiveCamera(38, innerWidth/innerHeight, 0.1, 100);
+const rn = new T.WebGLRenderer({antialias: true, alpha: true});
+rn.setPixelRatio(Math.min(devicePixelRatio, 2));
+rn.setSize(innerWidth, innerHeight);
+document.body.appendChild(rn.domElement);
+function fit() {
+  cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix();
+  cam.position.set(0, 2.0, Math.max(9, 5.2/cam.aspect)); cam.lookAt(0, 0.3, 0);
+  rn.setSize(innerWidth, innerHeight);
+}
+addEventListener("resize", fit); fit();
+scene.add(new T.HemisphereLight(0xffffff, 0x554466, 0.9));
+const sun = new T.DirectionalLight(0xffffff, 0.6); sun.position.set(3, 5, 4); scene.add(sun);
+
+const mat = c => new T.MeshLambertMaterial({color: c});
+const GREY = 0x8d939f, LIGHT = 0xd5d8df;
+// шар с шерстью
+function ball(parent, color, x, y, z, sx, sy, sz, fur) {
+  const m = new T.Mesh(new T.SphereGeometry(1, 40, 30), mat(color));
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m);
+  if (fur) {
+    const pts = [], base = new T.Color(color);
+    const cols = [];
+    for (let i = 0; i < fur; i++) {
+      const v = new T.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
+      const e = v.clone().multiplyScalar(1.07); e.y -= 0.03;
+      pts.push(v.x, v.y, v.z, e.x, e.y, e.z);
+      const c = base.clone().offsetHSL(0, 0, Math.random()*0.16 - 0.06);
+      cols.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+    m.add(new T.LineSegments(g, new T.LineBasicMaterial({vertexColors: true})));
+  }
+  return m;
+}
+const cat = new T.Group(); scene.add(cat);
+const body = new T.Group(); cat.add(body);
+ball(body, GREY, 0, -0.5, -0.2, 1.15, 1.05, 1.1, 5000);
+ball(body, LIGHT, 0, -0.55, 0.55, 0.65, 0.75, 0.45, 1500);
+for (const s of [-1, 1]) {
+  ball(body, LIGHT, s*0.48, -1.38, 0.8, 0.34, 0.24, 0.42, 500);
+  ball(body, GREY, s*0.88, -1.15, -0.1, 0.45, 0.42, 0.65, 900);
+}
+const head = new T.Group(); head.position.set(0, 0.85, 0.25); cat.add(head);
+ball(head, GREY, 0, 0, 0, 1.2, 1.0, 0.95, 6000);
+const eyes = [];
+for (const s of [-1, 1]) {
+  // загнутые ушки
+  const ear = new T.Mesh(new T.ConeGeometry(0.36, 0.5, 20), mat(0x6b717d));
+  ear.position.set(s*0.72, 0.78, 0.2); ear.rotation.set(1.15, 0, -s*0.65); ear.scale.z = 0.45;
+  head.add(ear);
+  const eye = new T.Group(); eye.position.set(s*0.43, 0.1, 0.84); head.add(eye); eyes.push(eye);
+  ball(eye, 0xe8951a, 0, 0, 0, 0.23, 0.23, 0.14);
+  ball(eye, 0x111114, 0, 0, 0.11, 0.12, 0.17, 0.05);
+  ball(eye, 0xffffff, -0.07, 0.08, 0.17, 0.045, 0.045, 0.02);
+  ball(head, LIGHT, s*0.21, -0.28, 0.84, 0.28, 0.21, 0.2, 350);
+  for (let i = -1; i <= 1; i++) {
+    const g = new T.BufferGeometry().setFromPoints([new T.Vector3(s*0.3, -0.27 + i*0.05, 1.05),
+      new T.Vector3(s*1.35, -0.22 + i*0.18, 0.85)]);
+    head.add(new T.Line(g, new T.LineBasicMaterial({color: 0xffffff})));
+  }
+}
+ball(head, 0xd97f8c, 0, -0.16, 1.05, 0.11, 0.07, 0.06);
+const tail = new T.Group(); tail.position.set(0.8, -1.2, -0.7); cat.add(tail);
+for (let i = 0; i < 14; i++)
+  ball(tail, GREY, Math.sin(i/13*2.4)*0.9, (i/13)**2*1.6, -0.1, 0.27, 0.27, 0.27, 300);
+const floor = new T.Mesh(new T.CylinderGeometry(2.4, 2.4, 0.1, 48), mat(0x8e3b5e));
+floor.position.y = -1.67; scene.add(floor);
+const yarn = ball(scene, 0xe6285a, 0, -1.3, 1.5, 0.3, 0.3, 0.3, 400);
+const fish = new T.Group(); scene.add(fish);
+ball(fish, 0x6fb7e8, 0, 0, 0, 0.42, 0.2, 0.12);
+const fin = new T.Mesh(new T.ConeGeometry(0.2, 0.3, 4), mat(0x4a94c9));
+fin.position.x = 0.5; fin.rotation.z = Math.PI/2; fish.add(fin);
+fish.position.set(0, -1.4, 1.6);
+yarn.visible = fish.visible = false;
+
+// комната
+function box(w, h, d, color, x, y, z, parent) {
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z); (parent || scene).add(m); return m;
+}
+box(30, 20, 0.2, 0x6d4c7d, 0, 4, -4.5);          // стена
+box(30, 0.2, 20, 0xa9744f, 0, -1.83, 3);         // пол
+box(1.9, 2.1, 0.1, 0xf0e2d0, 1.2, 2.2, -4.35);   // окно
+box(1.65, 1.85, 0.1, 0x101a3a, 1.2, 2.2, -4.3);
+box(0.08, 1.85, 0.1, 0xf0e2d0, 1.2, 2.2, -4.22);
+box(1.65, 0.08, 0.1, 0xf0e2d0, 1.2, 2.2, -4.22);
+ball(scene, 0xfff1a8, 1.6, 2.7, -4.2, 0.2, 0.2, 0.05);
+// рамка: парень и девушка (или ваше фото couple.jpg)
+box(1.55, 1.85, 0.08, 0xc9962f, -0.9, 2.45, -4.35);
+const pc = document.createElement("canvas"); pc.width = 420; pc.height = 510;
+const x2 = pc.getContext("2d");
+function dot(x, y, r, c) { x2.fillStyle = c; x2.beginPath(); x2.arc(x, y, r, 0, 7); x2.fill(); }
+function paint(photo) {
+  x2.fillStyle = "#ffe3ea"; x2.fillRect(0, 0, 420, 510);
+  if (photo) {
+    const k = Math.max(420/photo.width, 420/photo.height);
+    x2.save(); x2.beginPath(); x2.rect(0, 0, 420, 420); x2.clip();
+    x2.drawImage(photo, 210 - photo.width*k/2, 210 - photo.height*k/2, photo.width*k, photo.height*k);
+    x2.restore();
+  } else {
+    dot(150, 420, 100, "#3d5a80"); dot(280, 430, 95, "#e6285a");   // плечи
+    dot(280, 215, 82, "#4a2a1a"); x2.fillRect(198, 215, 164, 140); // волосы девушки
+    dot(145, 195, 72, "#2b1d14"); dot(150, 225, 64, "#f2c29b");    // парень
+    dot(272, 240, 60, "#f7ceb0");                                   // девушка
+    for (const [x, y] of [[132, 220], [173, 220], [252, 236], [292, 236]]) dot(x, y, 6, "#2a1b3d");
+    x2.strokeStyle = "#9e2b45"; x2.lineWidth = 5;
+    for (const [x, y] of [[152, 245], [272, 260]]) { x2.beginPath(); x2.arc(x, y, 20, 0.5, 2.6); x2.stroke(); }
+    x2.font = "56px sans-serif"; x2.textAlign = "center"; x2.fillText("❤️", 215, 120);
+  }
+  x2.fillStyle = "#ffe3ea"; x2.fillRect(0, 420, 420, 90);
+  x2.fillStyle = "#9e2b45"; x2.font = "bold 58px serif"; x2.textAlign = "center";
+  x2.fillText("С + А", 210, 485);
+}
+paint();
+const picture = new T.CanvasTexture(pc);
+const pm = new T.Mesh(new T.PlaneGeometry(1.4, 1.7), new T.MeshBasicMaterial({map: picture}));
+pm.position.set(-0.9, 2.45, -4.29); scene.add(pm);
+const im = new Image();
+im.onload = () => { paint(im); picture.needsUpdate = true; };
+im.src = "couple.jpg";
+const house = new T.Group(); house.position.set(-1.6, -1.73, -2.4); house.rotation.y = 0.35; scene.add(house);
+box(1.8, 1.5, 1.4, 0xd9a066, 0, 0.75, 0, house);
+const roof = new T.Mesh(new T.ConeGeometry(1.5, 1.0, 4), mat(0xb8403f));
+roof.position.y = 2.0; roof.rotation.y = Math.PI/4; house.add(roof);
+box(0.8, 0.65, 0.05, 0x2b1a12, 0, 0.33, 0.71, house);
+ball(house, 0x2b1a12, 0, 0.65, 0.71, 0.4, 0.4, 0.03);
+cat.scale.setScalar(0.85);
+let home = 0; // 0 в центре, 1 у домика
+
+let act = "", since = 0, turn = 0, drag = null, moved = 0, now = 0;
 const info = document.getElementById("info");
-info.textContent = (q.get("name") || "Котёнок") + " ждёт вас. Нажми чтобы погладить";
-addEventListener("pointerdown", e => {
-  cat.classList.remove("happy"); void cat.offsetWidth; cat.classList.add("happy");
-  const h = document.createElement("div");
-  h.className = "h"; h.textContent = "❤️";
-  h.style.left = e.clientX - 14 + "px"; h.style.top = e.clientY - 14 + "px";
-  document.body.appendChild(h);
-  setTimeout(() => h.remove(), 1200);
-  info.textContent = "Мур-р-р 🐾";
+function start(a, text) { act = a; since = now; info.textContent = text; }
+rn.domElement.addEventListener("pointerdown", e => { drag = e.clientX; moved = 0; });
+addEventListener("pointermove", e => {
+  if (drag === null) return;
+  turn += (e.clientX - drag)*0.01; moved += Math.abs(e.clientX - drag); drag = e.clientX;
 });
+addEventListener("pointerup", () => {
+  if (drag !== null && moved < 8) start("love", "Мур-р-р ❤️");
+  drag = null;
+});
+document.getElementById("bar").onclick = e => {
+  const a = e.target.dataset.a;
+  if (a) start(a, {eat: "Ням-ням 🐟", play: "Прыг-скок! 🧶", sleep: "Тсс, котёнок спит 💤"}[a]);
+};
+function loop(ms) {
+  now = ms/1000;
+  const t = now - since;
+  if (act && t > (act === "sleep" ? 6 : 3)) { act = ""; info.textContent = "Мур 🐾"; }
+  cat.rotation.y = turn;
+  home += ((act === "sleep" ? 1 : 0) - home)*0.05;
+  cat.position.set(0.25 - home*1.6, -0.25 - home*0.45, -home*1.2);
+  cat.scale.setScalar(0.85 - home*0.3);
+  body.scale.y = 1 + Math.sin(now*2)*0.015;
+  head.position.y = 0.85 + Math.sin(now*2)*0.02;
+  head.rotation.set(0, Math.sin(now*0.5)*0.25, Math.sin(now*0.8)*0.08);
+  tail.rotation.z = Math.sin(now*1.8)*0.18;
+  let lid = now % 4 > 3.85 ? 0.1 : 1;
+  yarn.visible = act === "play";
+  fish.visible = act === "eat";
+  if (act === "eat") {
+    head.rotation.set(0.35 + Math.abs(Math.sin(t*7))*0.2, 0, 0);
+    head.position.y -= 0.15;
+    fish.scale.setScalar(Math.max(0.01, 1 - t/3));
+  }
+  if (act === "play") {
+    yarn.position.x = Math.sin(t*3)*1.6; yarn.rotation.z = -t*8;
+    cat.position.x += Math.sin(t*3 - 0.6)*0.5;
+    cat.position.y += Math.abs(Math.sin(t*6))*0.35;
+    head.rotation.y = Math.sin(t*3)*0.4;
+  }
+  if (act === "sleep") { lid = 0.08; head.rotation.set(0.3, 0, 0.3); head.position.y -= 0.2; }
+  if (act === "love") { cat.position.y += Math.abs(Math.sin(t*6))*0.25*Math.max(0, 1 - t); lid = 0.15; }
+  eyes.forEach(e => e.scale.y = lid);
+  rn.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
