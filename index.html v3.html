@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Роза</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#0a050f;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#t{position:fixed;left:0;right:0;bottom:0;padding:16px 24px 32px;color:#ffd9e0;font:17px/1.5 sans-serif;text-align:center;background:rgba(10,5,15,.7);opacity:0;animation:f 2s 3s forwards}
+@keyframes f{to{opacity:1}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="t">Прости что пропал. Я не специально но понимаю что тебе от этого не легче. Надо было хоть пару слов написать а я затупил. Мне не всё равно на тебя. ❤️</div>
+<script>
+if (window.Telegram) Telegram.WebApp.expand();
+const c = document.getElementById("c"), g = c.getContext("2d");
+const P = [], PI = Math.PI;
+for (let i = 0; i < 340; i++) {
+  const t = -2*PI + 17*PI*i/339;
+  const phi = PI/2 * Math.exp(-t/(8*PI));
+  const m = (3.6*t % (2*PI) + 2*PI) % (2*PI);
+  const X = 1 - 0.5*(1.25*(1 - m/PI)**2 - 0.25)**2;
+  for (let j = 0; j <= 36; j++) {
+    const x = j/36;
+    const y = 1.95653*x*x*(1.27689*x - 1)**2*Math.sin(phi);
+    const l = 0.25 + 0.75*x**1.5;
+    P.push({t, r: X*(x*Math.sin(phi) + y*Math.cos(phi)),
+            h: X*(x*Math.cos(phi) - y*Math.sin(phi)),
+            color: `rgb(${255*l|0},${40*l*l|0},${70*l|0})`});
+  }
+}
+const cos = Math.cos(0.75), sin = Math.sin(0.75);
+const F = Array.from({length: 18}, () => [Math.random(), Math.random(), 0.03 + Math.random()*0.04, Math.random()*6]);
+function leaf(x, y, len, a) {
+  g.save(); g.translate(x, y); g.rotate(a);
+  g.fillStyle = "#2ecc5a"; g.beginPath(); g.moveTo(0, 0);
+  g.quadraticCurveTo(len/2, -len/3, len, 0);
+  g.quadraticCurveTo(len/2, len/3, 0, 0);
+  g.fill(); g.restore();
+}
+function stem(k) {
+  const x = w/2, y = h*0.45;
+  g.strokeStyle = "#27ae4f"; g.lineWidth = k/11; g.lineCap = "round";
+  g.beginPath(); g.moveTo(x, y);
+  g.quadraticCurveTo(x - k*0.25, y + k*0.8, x, y + k*1.6); g.stroke();
+  leaf(x - k*0.11, y + k*0.8, k*0.8, -2.7);
+  leaf(x - k*0.09, y + k*1.1, k*0.8, -0.45);
+}
+function petals(s) {
+  g.fillStyle = "rgba(230,40,80,.7)";
+  for (const [px, py, v, a] of F) {
+    g.beginPath();
+    g.ellipse(px*w + Math.sin(s + a)*20, (py + s*v) % 1 * h, 6, 3.5, s + a, 0, 2*PI);
+    g.fill();
+  }
+}
+const B = Array.from({length: 96}, () => []);
+let w, h, start;
+function size() {
+  const q = Math.min(window.devicePixelRatio || 1, 2);
+  w = innerWidth; h = innerHeight;
+  c.width = w*q; c.height = h*q;
+  g.setTransform(q, 0, 0, q, 0, 0);
+}
+addEventListener("resize", size);
+size();
+function draw(now) {
+  start = start || now;
+  const s = (now - start)/1000;
+  const k = Math.min(w, h*0.8)*0.4;
+  const e = Math.min(1, s/4);
+  const bloom = 0.45 + 0.55*e*e*(3 - 2*e);
+  g.clearRect(0, 0, w, h);
+  petals(s);
+  stem(k);
+  for (const b of B) b.length = 0;
+  for (const p of P) {
+    const a = p.t + s*0.45, px = p.r*bloom*Math.sin(a), py = p.r*bloom*Math.cos(a);
+    const depth = py*cos - p.h*sin;
+    const n = Math.max(0, Math.min(95, (1.5 - depth)*32 | 0));
+    B[n].push(w/2 + px*k, h*0.45 - (p.h*cos + py*sin)*k, p.color);
+  }
+  const d = Math.max(2.5, k/45);
+  for (const b of B)
+    for (let i = 0; i < b.length; i += 3) {
+      g.fillStyle = b[i+2];
+      g.fillRect(b[i] - d/2, b[i+1] - d/2, d, d);
+    }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
